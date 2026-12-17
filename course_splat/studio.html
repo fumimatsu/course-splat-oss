@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Course Splat · Studio</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/studio.css">
+<script src="/studio.js" defer></script>
+</head>
+<body>
+<header><div class="wrap line">
+  <div class="brand"><svg viewBox="0 0 40 36" aria-hidden="true">
+    <ellipse cx="11" cy="18" rx="8" ry="16" transform="rotate(29 11 18)" opacity=".42"/>
+    <ellipse cx="20" cy="18" rx="8" ry="16" transform="rotate(29 20 18)" opacity=".7"/>
+    <ellipse cx="29" cy="18" rx="8" ry="16" transform="rotate(29 29 18)"/>
+  </svg>Course Splat <small>STUDIO</small></div>
+  <div class="row"><span class="local" data-en="Runs locally">この PC で処理</span><button id="language" type="button" lang="en">English</button><button id="help" data-en="Help">使い方</button><button id="quit" data-en="Quit">終了</button></div>
+</div></header>
+<main class="wrap">
+  <p id="error" role="alert" hidden></p>
+  <div id="status" role="status" hidden><span id="notice"></span> <button id="stop" hidden data-en="Stop">停止</button></div>
+  <div id="initial" hidden>
+    <div class="kicker">3D GAUSSIAN SPLATTING</div>
+    <h1 data-en="Keep the splats your cameras see.">使う視点から、残す点を選ぶ。</h1>
+    <p data-en="Compare against the original and export a smaller PLY for replay.">元のモデルと見比べて、リプレイ用に軽い PLY を作ります。</p>
+    <div id="drop">
+      <svg width="240" viewBox="0 0 240 108" fill="none" aria-hidden="true">
+        <path stroke="#a9beb3" d="M14 77 124 42 225 77 114 106Z M49 66 150 96 M87 54 188 86 M48 86 158 54 M80 96 190 65"/>
+        <path stroke="#207663" stroke-width="5" d="M78 88V32l42 14v54 M122 65V24l31 10v40 M158 54V24l20 7v30"/>
+        <path stroke="#d37239" stroke-dasharray="5 4" stroke-width="2" d="M25 91Q182 78 159 15"/>
+      </svg>
+      <h2 data-en="Drop a 3DGS PLY here">3DGS の PLY をドロップ</h2>
+      <p data-en="Binary PLY · SH degrees 0–3">バイナリ形式 · SH0〜3</p>
+      <button class="primary" id="open" data-en="Choose file">ファイルを選択</button>
+    </div>
+    <button id="demo" data-en="Try a synthetic circuit →">合成コースで試す →</button>
+    <p class="hint" data-en="View comparisons require CUDA. On a CPU you can select by area and export the result.">視点別の比較には CUDA が必要です。CPU では面積による選別と書き出しができます。</p>
+  </div>
+  <input type="file" id="source" accept=".ply" hidden>
+  <div id="work" hidden>
+    <div class="file line"><div><h1 id="name"></h1><div id="summary" class="hint"></div></div>
+      <div class="row"><button id="another" data-en="Circuit demo">合成例</button><button id="change" data-en="Open PLY">PLY を開く</button></div>
+    </div>
+    <div class="layout">
+      <section>
+        <div id="viewer">
+          <div id="image" hidden>
+            <img id="after" alt="選別後の描画" data-en-label="Reduced rendering"><img id="before" alt="原版の描画" data-en-label="Original rendering">
+            <span id="left" class="tag">BEFORE</span><span id="right" class="tag">AFTER</span>
+            <div id="bar"></div>
+            <input id="divide" type="range" min="0" max="100" value="50" aria-label="元画像を表示する割合" data-en-label="Original image share">
+          </div>
+          <p id="placeholder" data-en="Choose your views and click Score splats.">視点を決めて「点を選別」を押してください。</p>
+        </div>
+        <div id="compare" hidden>
+          <div class="line controls">
+            <div class="row group"><button data-pct="100" data-en="Original">原版</button><button data-pct="50" data-en="Split">左右比較</button><button data-pct="0" data-en="Reduced">軽量版</button></div>
+            <div class="row"><button id="mask" aria-pressed="false" data-en="Show gaps">欠けを強調</button><button id="zoom" aria-pressed="false" data-en="Zoom in">拡大</button></div>
+          </div>
+        </div>
+        <div id="cameraData" hidden>
+          <div id="frames" class="row"><button id="prev" aria-label="前の視点" data-en-label="Previous view">‹</button>
+            <input type="range" id="frame" min="0" max="0" value="0" aria-label="評価視点" data-en-label="Evaluation view">
+            <button id="next" aria-label="次の視点" data-en-label="Next view">›</button><span id="label"></span></div>
+          <div id="orbit" hidden>
+            <label><span data-en="Azimuth">方位 </span><input type="range" min="-180" max="180" id="az"></label>
+            <label><span data-en="Elevation">仰角 </span><input type="range" min="-89" max="89" id="el"></label>
+            <label><span data-en="Distance">距離 </span><input type="range" min="5" max="300" id="dist"></label>
+            <button id="reset" data-en="Reset view">評価視点へ</button>
+          </div>
+        </div>
+        <div id="measurements" hidden>
+          <p id="tip" class="hint"></p>
+          <div class="metrics">
+            <div>PSNR<strong id="psnr"></strong></div>
+            <div><span data-en="Gap pixels">欠けた画素</span><strong id="gaps"></strong></div>
+            <div><span data-en="Fewer splats">削減率（点数）</span><strong id="saving"></strong></div>
+          </div>
+        </div>
+        <div id="checks" hidden>
+          <div class="line"><h2 data-en="Find a target count">推奨点数を探す</h2><button id="scan" data-en="Compare counts">候補を比較</button></div>
+          <p class="hint" data-en="Studio tests up to 12 views. It recommends the smallest candidate with no detected gaps and a minimum PSNR of 35 dB. Other views may differ.">評価視点を最大 12 枚使い、欠けがなく最低 PSNR が 35 dB 以上になる候補を探します。選択した視点の範囲での目安です。</p>
+          <p id="verdict" role="status"></p>
+          <div id="table" hidden><table>
+            <thead><tr><th data-en="Splats to keep">残す点数</th><th data-en="Min PSNR">最低 PSNR</th><th data-en="Total gap pixels">欠けの合計</th><th data-en="View">表示</th></tr></thead>
+            <tbody id="results"></tbody>
+          </table></div>
+        </div>
+      </section>
+      <aside>
+        <fieldset id="settings">
+          <legend><b>01</b><span data-en="Cameras and scoring"> 視点と選別方法</span></legend>
+          <select id="mode" aria-label="選別方法" data-en-label="Scoring method">
+            <option value="orbit" data-en="Orbit · around the Z axis">自由視点 · Z 軸の周囲を一周</option>
+            <option value="top" data-en="Overhead · fixed view">俯瞰 · 上から固定</option>
+            <option value="path" data-en="Camera path · JSON / CSV">カメラ経路 · JSON / CSV</option>
+            <option value="area" data-en="CPU · area and opacity">CPU · 面積と不透明度</option>
+          </select>
+          <div id="position">
+            <p data-en="Target (PLY coordinates)">注視点（PLY 座標）</p>
+            <div class="grid three">
+              <label>X<input id="x" type="number" step="any"></label>
+              <label>Y<input id="y" type="number" step="any"></label>
+              <label>Z<input id="z" type="number" step="any"></label>
+            </div>
+            <div class="grid">
+              <label><span data-en="Distance">距離</span><input type="number" id="radius" step="any"></label>
+              <label><span data-en="Azimuth °">方位 °</span><input type="number" id="yaw" step="1" value="0"></label>
+              <label id="pitch"><span data-en="Elevation °">仰角 °</span><input type="number" id="elevation" step="1" value="35"></label>
+            </div>
+          </div>
+          <div class="grid" id="lens">
+            <label><span data-en="Vertical FOV °">縦画角 °</span><input type="number" id="fov" value="55"></label>
+            <label><span data-en="Meters per unit">m / 単位</span><input type="number" id="unit" value="1" step="any"></label>
+          </div>
+          <div id="paths" hidden>
+            <details><summary data-en="CSV settings">CSV の読み込み設定</summary>
+              <div class="grid" id="csvOptions"><label><span data-en="Sample rate (Hz)">頻度 Hz</span><input type="number" id="hz" value="5" step="any"></label></div>
+            </details>
+            <div class="line"><span id="pathInfo"></span><button id="pathOpen" data-en="Choose path">経路を選択</button></div>
+            <div class="line"><span id="testInfo"></span><button id="testOpen" data-en="Validation file">検証用を選択</button></div>
+            <button id="clearTest" data-en="Remove validation">検証用を外す</button>
+            <input type="file" accept=".json,.csv" id="train" hidden>
+            <input type="file" accept=".json,.csv" id="validation" hidden>
+          </div>
+          <p class="hint" id="method"></p>
+          <button class="primary full" id="rank" data-en="Score splats">点を選別</button>
+        </fieldset>
+        <fieldset id="budget">
+          <legend><b>02</b><span data-en="Splats to keep"> 残す点数</span></legend>
+          <div class="line"><input id="count" type="number" min="1" aria-label="残す点数" data-en-label="Splats to keep"><strong id="percent"></strong></div>
+          <input type="range" id="amount" min="1" aria-label="残す点数を調整" data-en-label="Adjust splat count">
+          <div class="row group" id="presets"></div>
+          <p id="estimate"></p>
+          <p class="hint" id="feedback"></p>
+        </fieldset>
+        <fieldset id="delivery">
+          <legend><b>03</b><span data-en="Reduced model"> 軽量モデル</span></legend>
+          <button class="primary full" id="save" data-en="Export PLY ↓">PLY を書き出す ↓</button>
+          <p class="hint" id="download" data-en="Save a separate file at the original SH degree.">元の SH 次数を保ち、別ファイルで保存します。</p>
+        </fieldset>
+      </aside>
+    </div>
+  </div>
+</main>
+<dialog id="manual">
+  <h2 data-en="How to reduce a model">軽量版を作る手順</h2>
+  <p><span data-en="1. Select a binary 3DGS PLY. Dropping it here creates a local temporary copy. For large files, use ">1. バイナリの 3DGS PLY を選択します。ドロップ時はこの PC の一時フォルダーにコピーします。大きいモデルは起動時に </span><code>--source</code><span data-en=" at launch to skip this copy."> を指定するとコピーを省けます。</span></p>
+  <p data-en="2. Orbit scores 12 views and checks the 12 halfway positions. Overhead uses one view. For a path, choose Course Splat camera JSON or a CSV with columns x,y,z,tx,ty,tz,ux,uy,uz.">2. 自由視点では注視点を中心に 12 方向で点を選び、中間の 12 方向で確認します。俯瞰は 1 視点です。経路には course-splat のカメラ JSON または列が x,y,z,tx,ty,tz,ux,uy,uz の CSV を使います。</p>
+  <p data-en="3. Adjust the count and drag the divider. Click Zoom in, then click a detail to center it. Gap pixels are those where opacity falls from above 95% to below 50%. Look for color changes and missing thin lines too.">3. 点数を調整して左右の境界をドラッグします。「拡大」を押したら、画像上の見たい位置をクリックして中心を変えられます。欠けは不透明度が 95% 超から 50% 未満に落ちた画素です。色のずれや細線の変化も目で確認してください。</p>
+  <p data-en="4. Compare counts, select a result and export the PLY. Check it in your replay viewer. Click Quit to stop the local server when you finish.">4. 候補を比較して、点数を選びます。書き出した PLY を実際の再生環境で確認してください。ファイルを保存したら「終了」でローカルサーバーを停止します。</p>
+  <button class="primary full" id="close" data-en="Close">閉じる</button>
+</dialog>
+</body></html>
